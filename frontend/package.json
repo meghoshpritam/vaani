@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "biome lint .",
-    "format": "biome format --write . && biome check --write --organize-imports-enabled=true .",
+    "format": "biome check --write .",
     "format:check": "biome format .",
     "check": "biome check .",
     "typecheck": "tsc --noEmit"

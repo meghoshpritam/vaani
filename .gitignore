@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 .pyright/
 .next/
+*.tsbuildinfo
 node_modules/
 dist/
 build/

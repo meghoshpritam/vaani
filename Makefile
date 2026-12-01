@@ -6,7 +6,7 @@ setup:
 	cd backend && uv sync --locked
 
 dev:
-	@echo "Backend API: http://localhost:8000"
+	@echo "App: http://localhost:3000"
 	docker compose up --build
 
 down:
@@ -38,3 +38,4 @@ check:
 build:
 	cd frontend && npm run build
 	docker compose build backend
+	docker compose build frontend

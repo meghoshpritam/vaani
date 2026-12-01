@@ -23,7 +23,7 @@ This creates `.env` from `.env.example` when needed and installs the locked fron
 make dev
 ```
 
-`make dev` starts PostgreSQL and the FastAPI service. The backend applies Alembic migrations before serving requests and loads the configured faster-whisper model at startup. PostgreSQL data is kept in a named Docker volume. Use `make down` to stop the stack while preserving that data.
+`make dev` starts Next.js, FastAPI, and PostgreSQL. The backend applies Alembic migrations before serving requests and loads the configured faster-whisper model at startup. Open the printed app URL. PostgreSQL data is kept in a named Docker volume. Use `make down` to stop the stack while preserving that data.
 
 The backend exposes `GET /health/live` and `GET /health/ready`, plus transcript CRUD at `/api/transcripts`. The list endpoint issues a signed, HTTP-only browser session cookie; transcript reads and mutations are scoped to that session. The WebSocket endpoint is `/ws/transcribe`. Fetch `/api/transcripts` first to obtain the session cookie, connect the socket, send `{"type":"start","recording_session_id":"<uuid>"}`, stream binary 16 kHz mono signed 16-bit PCM frames, then send `{"type":"stop"}`. Transcript updates contain `confirmed` and replaceable `partial` text. The `saved` message returns the persisted transcript ID and final text.
 
