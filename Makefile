@@ -6,6 +6,7 @@ setup:
 	cd backend && uv sync --locked
 
 dev:
+	@echo "Backend API: http://localhost:8000"
 	docker compose up --build
 
 down:
