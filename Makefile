@@ -1,0 +1,39 @@
+.PHONY: setup dev down lint format format-check typecheck check build
+
+setup:
+	@test -f .env || cp .env.example .env
+	cd frontend && npm ci
+	cd backend && uv sync --locked
+
+dev:
+	docker compose up --build
+
+down:
+	docker compose down
+
+lint:
+	cd frontend && npm run lint
+	cd backend && uv run --locked ruff check .
+
+format:
+	cd frontend && npm run format
+	cd backend && uv run --locked ruff format .
+
+format-check:
+	cd frontend && npm run format:check
+	cd backend && uv run --locked ruff format --check .
+
+typecheck:
+	cd frontend && npm run typecheck
+	cd backend && uv run --locked pyright
+
+check:
+	cd frontend && npm run check
+	cd frontend && npm run typecheck
+	cd backend && uv run --locked ruff check .
+	cd backend && uv run --locked ruff format --check .
+	cd backend && uv run --locked pyright
+
+build:
+	cd frontend && npm run build
+	docker compose build backend
