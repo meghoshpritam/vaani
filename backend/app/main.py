@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -15,15 +16,30 @@ from app.routers.transcripts import router as transcripts_router
 from app.routers.websocket import router as websocket_router
 from app.transcription import Transcriber
 
+logger = logging.getLogger(__name__)
+
+
+async def load_transcriber(app: FastAPI) -> None:
+    try:
+        await app.state.transcriber.load()
+    except Exception:
+        app.state.transcription_model_error = True
+        logger.exception("Could not load the transcription model")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     app.state.transcriber = Transcriber(settings)
     app.state.transcription_sessions = asyncio.Semaphore(settings.max_websocket_sessions)
-    await app.state.transcriber.load()
-    yield
-    engine.dispose()
+    app.state.transcription_model_error = False
+    model_task = asyncio.create_task(load_transcriber(app))
+    try:
+        yield
+    finally:
+        model_task.cancel()
+        await asyncio.gather(model_task, return_exceptions=True)
+        engine.dispose()
 
 
 app = FastAPI(title="Speech to Text API", version="0.1.0", lifespan=lifespan)
@@ -44,6 +60,7 @@ def live() -> dict[str, str]:
 
 
 @app.get("/health/ready", tags=["health"])
+@app.get("/api/health/ready", tags=["health"], include_in_schema=False)
 def ready() -> dict[str, str]:
     try:
         with engine.connect() as connection:
@@ -51,7 +68,12 @@ def ready() -> dict[str, str]:
     except SQLAlchemyError as exc:
         raise HTTPException(status_code=503, detail="Database is not ready") from exc
     if app.state.transcriber.model is None:
-        raise HTTPException(status_code=503, detail="Transcription model is not ready")
+        detail = (
+            "Transcription model failed to load"
+            if app.state.transcription_model_error
+            else "Transcription model is loading; try again shortly"
+        )
+        raise HTTPException(status_code=503, detail=detail)
     return {"status": "ready"}
 
 

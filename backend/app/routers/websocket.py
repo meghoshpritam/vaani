@@ -108,6 +108,18 @@ async def transcribe_socket(websocket: WebSocket) -> None:
         await websocket.close(code=4401, reason="A browser session cookie is required")
         return
 
+    transcriber: Transcriber = websocket.app.state.transcriber
+    if transcriber.model is None:
+        await websocket.accept()
+        await websocket.send_json(
+            {
+                "type": "error",
+                "message": "The transcription model is still loading. Please try again shortly.",
+            }
+        )
+        await websocket.close(code=1013)
+        return
+
     semaphore: asyncio.Semaphore = websocket.app.state.transcription_sessions
     try:
         await asyncio.wait_for(semaphore.acquire(), timeout=1.0)
@@ -116,7 +128,6 @@ async def transcribe_socket(websocket: WebSocket) -> None:
         return
 
     await websocket.accept()
-    transcriber: Transcriber = websocket.app.state.transcriber
     pcm_frames: deque[bytes] = deque()
     buffered_bytes = 0
     total_samples = 0

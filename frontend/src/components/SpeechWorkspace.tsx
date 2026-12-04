@@ -248,6 +248,9 @@ export default function SpeechWorkspace() {
         setError(
           message.message ?? "The transcription session ran into a problem.",
         );
+        setStatus("idle");
+        void releaseAudio();
+        closeSocket();
       }
     },
     [closeSocket, confirmed, loadTranscripts, releaseAudio],
@@ -267,6 +270,15 @@ export default function SpeechWorkspace() {
       const sessionResponse = await apiFetch("/api/transcripts");
       if (!sessionResponse.ok)
         throw new Error("Could not start a browser session with the API.");
+      const readinessResponse = await apiFetch("/api/health/ready");
+      if (!readinessResponse.ok) {
+        const readiness = (await readinessResponse.json()) as {
+          detail?: string;
+        };
+        throw new Error(
+          readiness.detail ?? "The local transcription service is not ready yet.",
+        );
+      }
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error(
           "This browser cannot access a microphone. Use a supported browser on HTTPS or localhost.",
