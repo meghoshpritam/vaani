@@ -199,6 +199,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                     and time.monotonic() - last_decode_started >= settings.decode_interval_seconds
                 ):
                     pcm, decode_window_start, decode_window_end = snapshot()
+                    await websocket.send_json({"type": "processing"})
                     decode_task = asyncio.create_task(transcriber.decode_pcm(pcm))
                     last_decode_started = time.monotonic()
                 continue
@@ -244,6 +245,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                         result = await decode_task
                         await send_transcript(result, decode_window_start, decode_window_end)
                         decode_task = None
+                    await websocket.send_json({"type": "processing", "final": True})
                     final_result = await transcriber.decode_pcm(bytes(full_recording), final=True)
                     final_text = _clean_join([segment.text for segment in final_result.segments])
                     await websocket.send_json(
@@ -317,6 +319,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                 and time.monotonic() - last_decode_started >= settings.decode_interval_seconds
             ):
                 pcm, decode_window_start, decode_window_end = snapshot()
+                await websocket.send_json({"type": "processing"})
                 decode_task = asyncio.create_task(transcriber.decode_pcm(pcm))
                 last_decode_started = time.monotonic()
     except WebSocketDisconnect:

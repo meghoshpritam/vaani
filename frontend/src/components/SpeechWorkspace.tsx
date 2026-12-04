@@ -134,6 +134,7 @@ export default function SpeechWorkspace({
   const [isDirty, setIsDirty] = useState(false);
   const [confirmed, setConfirmed] = useState("");
   const [partial, setPartial] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
   const [language, setLanguage] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [inputRms, setInputRms] = useState(0);
@@ -326,11 +327,15 @@ export default function SpeechWorkspace({
       } catch {
         return;
       }
-      if (message.type === "transcript") {
+      if (message.type === "processing") {
+        setIsProcessing(true);
+      } else if (message.type === "transcript") {
+        setIsProcessing(false);
         setConfirmed(message.confirmed ?? "");
         setPartial(message.partial ?? "");
         setLanguage(message.language ?? null);
       } else if (message.type === "saved") {
+        setIsProcessing(false);
         setConfirmed(message.text ?? confirmed);
         setPartial("");
         setSavedNotice(
@@ -348,12 +353,14 @@ export default function SpeechWorkspace({
         closeSocket();
         void loadTranscripts();
       } else if (message.type === "save_error") {
+        setIsProcessing(false);
         setError(
           "The transcript is ready, but it could not be saved. Retry the save below.",
         );
         setStatus("save-error");
         void releaseAudio();
       } else if (message.type === "error") {
+        setIsProcessing(false);
         setError(
           message.message ?? "The transcription session ran into a problem.",
         );
@@ -370,6 +377,7 @@ export default function SpeechWorkspace({
     setSavedNotice(null);
     setConfirmed("");
     setPartial("");
+    setIsProcessing(false);
     setLanguage(null);
     setElapsed(0);
     setInputRms(0);
@@ -448,6 +456,7 @@ export default function SpeechWorkspace({
       socket.onclose = () => {
         if (socketRef.current === socket) {
           socketRef.current = null;
+          setIsProcessing(false);
           setError("The connection closed before the transcript was saved.");
           setStatus("idle");
           void releaseAudio();
@@ -738,15 +747,18 @@ export default function SpeechWorkspace({
               aria-atomic="false"
             >
               {liveText ? (
-                <p className="live-copy">
-                  <span>{confirmed}</span>
-                  {partial && (
-                    <span className="partial-copy">
-                      {confirmed ? " " : ""}
-                      {partial}
-                    </span>
-                  )}
-                </p>
+                <div className="transcript-content">
+                  <p className="transcript-content-label">CURRENT TRANSCRIPT</p>
+                  <p className="live-copy">
+                    <span>{confirmed}</span>
+                    {partial && (
+                      <span className="partial-copy">
+                        {confirmed ? " " : ""}
+                        {partial}
+                      </span>
+                    )}
+                  </p>
+                </div>
               ) : (
                 <div className="empty-transcript">
                   <span className="empty-icon">
@@ -757,13 +769,31 @@ export default function SpeechWorkspace({
                       ? "Listening for your words…"
                       : "Your live transcript will appear here"}
                   </p>
-                  <span>
-                    {recording
-                      ? "Try speaking a sentence in Hindi and English"
-                      : "Press start and speak at your own pace"}
+                  <span className="empty-transcript-hint">
+                    {isProcessing
+                      ? "We are processing your latest audio"
+                      : recording
+                        ? "Try speaking a sentence in Hindi and English"
+                        : "Press start and speak at your own pace"}
                   </span>
                 </div>
               )}
+              <div
+                className={`transcription-status ${isProcessing || status === "saving" ? "is-processing" : ""}`}
+                role="status"
+                aria-live="polite"
+              >
+                <span className="processing-spinner" aria-hidden="true" />
+                <span>
+                  {status === "saving"
+                    ? "Finalizing your full transcript…"
+                    : isProcessing
+                      ? "Processing recent audio…"
+                      : recording
+                        ? "Listening for your next words"
+                        : "Ready to transcribe when you are"}
+                </span>
+              </div>
             </div>
             <div className="recorder-footer">
               <div className="recording-meta">
