@@ -3,15 +3,14 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.middleware.base import RequestResponseEndpoint
 
-from app.auth import attach_session_cookie
 from app.config import get_settings
 from app.database import engine
+from app.routers.auth import router as auth_router
 from app.routers.transcripts import router as transcripts_router
 from app.routers.websocket import router as websocket_router
 from app.transcription import Transcriber
@@ -47,10 +46,11 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=get_settings().allowed_origins,
     allow_credentials=True,
-    allow_methods=["GET", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
 )
 app.include_router(transcripts_router)
+app.include_router(auth_router)
 app.include_router(websocket_router)
 
 
@@ -75,11 +75,3 @@ def ready() -> dict[str, str]:
         )
         raise HTTPException(status_code=503, detail=detail)
     return {"status": "ready"}
-
-
-@app.middleware("http")
-async def issue_browser_session(request: Request, call_next: RequestResponseEndpoint) -> Response:
-    response = await call_next(request)
-    if request.url.path.startswith("/api/"):
-        attach_session_cookie(request, response)
-    return response

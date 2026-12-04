@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.auth import session_from_request
+from app.auth import require_owner_from_request
 from app.config import get_settings
 from app.database import get_db
 from app.models import Transcript
@@ -30,7 +30,7 @@ def _owned_transcript(db: Session, transcript_id: UUID, owner_id: UUID) -> Trans
 
 @router.get("", response_model=list[TranscriptRead])
 def list_transcripts(request: Request, db: Annotated[Session, Depends(get_db)]) -> list[Transcript]:
-    owner_id = session_from_request(request)
+    owner_id = require_owner_from_request(request)
     return list(
         db.scalars(
             select(Transcript)
@@ -46,7 +46,7 @@ def get_transcript(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> Transcript:
-    owner_id = session_from_request(request)
+    owner_id = require_owner_from_request(request)
     return _owned_transcript(db, transcript_id, owner_id)
 
 
@@ -56,7 +56,7 @@ def get_transcript_audio(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    transcript = _owned_transcript(db, transcript_id, session_from_request(request))
+    transcript = _owned_transcript(db, transcript_id, require_owner_from_request(request))
     if transcript.audio_pcm is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audio not available")
     output = io.BytesIO()
@@ -82,7 +82,7 @@ def update_transcript(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> Transcript:
-    owner_id = session_from_request(request)
+    owner_id = require_owner_from_request(request)
     transcript = _owned_transcript(db, transcript_id, owner_id)
     transcript.text = payload.text.strip()
     db.commit()
@@ -96,7 +96,7 @@ def delete_transcript(
     request: Request,
     db: Annotated[Session, Depends(get_db)],
 ) -> Response:
-    owner_id = session_from_request(request)
+    owner_id = require_owner_from_request(request)
     transcript = _owned_transcript(db, transcript_id, owner_id)
     db.delete(transcript)
     db.commit()

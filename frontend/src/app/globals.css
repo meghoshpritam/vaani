@@ -12,6 +12,10 @@
   --violet-soft: #f0edff;
   --green: #49ae8b;
   --red: #d86275;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-body: 14px;
+  --card-radius: 15px;
 }
 
 * {
@@ -25,7 +29,7 @@ body {
   margin: 0;
   color: var(--ink);
   font-family: "DM Sans", sans-serif;
-  font-size: 14px;
+  font-size: var(--text-body);
   -webkit-font-smoothing: antialiased;
 }
 button,
@@ -44,6 +48,83 @@ a:focus-visible {
 .app-shell {
   width: min(1160px, calc(100% - 64px));
   margin: 0 auto;
+}
+.auth-shell {
+  width: min(100% - 40px, 1020px);
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 40px 0;
+}
+.auth-brand {
+  margin-bottom: 30px;
+}
+.auth-card {
+  width: min(100%, 440px);
+  padding: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: var(--paper);
+  box-shadow: 0 12px 40px #2930640a;
+}
+.auth-copy {
+  margin: 9px 0 25px;
+  color: var(--muted);
+  font-size: var(--text-body);
+  line-height: 1.55;
+}
+.auth-form {
+  display: grid;
+  gap: 9px;
+}
+.auth-form label {
+  margin-top: 7px;
+  color: #53546a;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.auth-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #e4e3ed;
+  border-radius: 8px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+}
+.auth-form input:focus-visible {
+  outline: 3px solid #b8aaff;
+  outline-offset: 2px;
+}
+.auth-submit {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 11px;
+}
+.auth-error {
+  margin: 7px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f3d7dd;
+  border-radius: 8px;
+  color: #a44456;
+  background: #fff7f8;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.auth-footnote,
+.auth-loading {
+  margin: 20px 0 0;
+  color: var(--muted);
+  text-align: center;
+  font-size: var(--text-xs);
+}
+.auth-loading {
+  margin: auto;
+  padding: 20px;
 }
 .topbar {
   height: 78px;
@@ -80,6 +161,28 @@ a:focus-visible {
   display: flex;
   align-items: center;
   gap: 22px;
+}
+.user-id {
+  max-width: 160px;
+  overflow: hidden;
+  color: #77788b;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.logout-button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #e7e5ef;
+  border-radius: 8px;
+  color: #65667c;
+  background: #fff;
+  cursor: pointer;
+  font-size: var(--text-xs);
+}
+.logout-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .privacy-note {
   display: flex;
@@ -135,6 +238,9 @@ h1 {
     sans-serif;
   letter-spacing: -1.35px;
 }
+.auth-card h1 {
+  font-size: 29px;
+}
 .heading-copy {
   margin: 9px 0 0;
   color: var(--muted);
@@ -166,7 +272,7 @@ h1 {
 .side-card,
 .detail-card {
   border: 1px solid var(--line);
-  border-radius: 15px;
+  border-radius: var(--card-radius);
   background: var(--paper);
   box-shadow: 0 8px 30px #29306408;
 }
@@ -225,6 +331,13 @@ h1 {
   gap: 4px;
   margin: 21px 0 13px;
   overflow: hidden;
+  transition: opacity 0.2s ease-out;
+}
+.waveform-no-signal {
+  opacity: 0;
+}
+.waveform-active {
+  opacity: 1;
 }
 .waveform span {
   display: block;
@@ -234,7 +347,9 @@ h1 {
   max-height: 58px;
   border-radius: 8px;
   background: #dedbed;
-  transition: height 0.08s linear, background 0.2s;
+  transition:
+    height 0.08s linear,
+    background 0.2s;
 }
 .waveform-active span {
   background: #9b87ee;
@@ -332,7 +447,9 @@ h1 {
   border-radius: inherit;
   background: #d86275;
   content: "";
-  transition: width 0.12s ease-out, background 0.12s ease-out;
+  transition:
+    width 0.12s ease-out,
+    background 0.12s ease-out;
 }
 .mic-meter.has-signal .mic-meter-fill::after {
   background: #49ae8b;
@@ -353,6 +470,10 @@ h1 {
   color: #65667c;
   background: #fff;
   font: inherit;
+}
+.mic-select select:focus-visible {
+  outline: 3px solid #b8aaff;
+  outline-offset: 2px;
 }
 .timer {
   margin-left: 5px;
@@ -830,6 +951,9 @@ h1 {
   .app-shell {
     width: min(100% - 38px, 700px);
   }
+  .topbar-right {
+    gap: 12px;
+  }
   .workspace-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -849,14 +973,40 @@ h1 {
   }
 }
 @media (max-width: 560px) {
+  .auth-shell {
+    width: calc(100% - 30px);
+    padding: 24px 0;
+  }
+  .auth-brand {
+    margin-bottom: 22px;
+  }
+  .auth-card {
+    padding: 24px 20px;
+  }
+  .auth-card h1 {
+    font-size: 25px;
+  }
   .app-shell {
     width: calc(100% - 30px);
   }
   .topbar {
-    height: 65px;
+    min-height: 65px;
+    height: auto;
+    gap: 10px;
+    padding: 11px 0;
+  }
+  .topbar-right {
+    gap: 8px;
   }
   .privacy-note {
     display: none;
+  }
+  .user-id {
+    display: none;
+  }
+  .logout-button {
+    min-height: 32px;
+    padding: 0 8px;
   }
   .page-heading {
     align-items: flex-start;
@@ -900,6 +1050,17 @@ h1 {
   .recorder-footer {
     align-items: center;
     flex-wrap: wrap;
+  }
+  .recording-meta {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .mic-select {
+    max-width: 100%;
+    margin: 4px 0 0;
+  }
+  .mic-select select {
+    max-width: min(55vw, 200px);
   }
   .recording-meta {
     padding-bottom: 0;

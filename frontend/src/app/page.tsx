@@ -1,5 +1,5 @@
-import SpeechWorkspace from "@/components/SpeechWorkspace";
+import AuthGate from "@/components/AuthGate";
 
 export default function Home() {
-  return <SpeechWorkspace />;
+  return <AuthGate />;
 }

@@ -20,10 +20,13 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-speech_to_text}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-speech_to_text}
       SESSION_SECRET: ${SESSION_SECRET:-replace-with-a-random-secret-at-least-32-characters}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      STATIC_USERS_JSON: ${STATIC_USERS_JSON:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
       WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_LIVE_BEAM_SIZE: ${WHISPER_LIVE_BEAM_SIZE:-3}
+      WHISPER_FINAL_BEAM_SIZE: ${WHISPER_FINAL_BEAM_SIZE:-5}
       WHISPER_DOWNLOAD_ROOT: ${WHISPER_DOWNLOAD_ROOT:-/models}
     volumes:
       - whisper_models:/models

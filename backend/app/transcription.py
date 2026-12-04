@@ -39,10 +39,13 @@ class Transcriber:
             download_root=self.settings.whisper_download_root,
         )
 
-    async def decode_pcm(self, pcm: bytes) -> DecodeResult:
-        return await asyncio.to_thread(partial(self._decode_pcm_sync, pcm))
+    async def decode_pcm(self, pcm: bytes, *, final: bool = False) -> DecodeResult:
+        beam_size = (
+            self.settings.whisper_final_beam_size if final else self.settings.whisper_live_beam_size
+        )
+        return await asyncio.to_thread(partial(self._decode_pcm_sync, pcm, beam_size))
 
-    def _decode_pcm_sync(self, pcm: bytes) -> DecodeResult:
+    def _decode_pcm_sync(self, pcm: bytes, beam_size: int) -> DecodeResult:
         if self.model is None:
             raise RuntimeError("Transcription model is not ready")
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
@@ -50,7 +53,8 @@ class Transcriber:
             return DecodeResult(segments=[], language=None)
         segments, info = self.model.transcribe(
             audio,
-            beam_size=1,
+            beam_size=beam_size,
+            temperature=0.0,
             vad_filter=True,
             condition_on_previous_text=False,
         )

@@ -74,9 +74,7 @@ def _merge_confirmed(
     return confirmed, latest_end, _clean_join(partial)
 
 
-def _save_transcript(
-    owner_id: UUID, recording_id: UUID, text: str, audio_pcm: bytes
-) -> Transcript:
+def _save_transcript(owner_id: UUID, recording_id: UUID, text: str, audio_pcm: bytes) -> Transcript:
     with SessionLocal() as db:
         transcript = db.scalar(
             select(Transcript).where(Transcript.recording_session_id == recording_id)
@@ -109,7 +107,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
 
     owner_id = session_from_websocket(websocket)
     if owner_id is None:
-        await websocket.close(code=4401, reason="A browser session cookie is required")
+        await websocket.close(code=4401, reason="A signed-in user is required")
         return
 
     transcriber: Transcriber = websocket.app.state.transcriber
@@ -246,18 +244,16 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                         result = await decode_task
                         await send_transcript(result, decode_window_start, decode_window_end)
                         decode_task = None
-                    if pcm_frames:
-                        pcm, buffer_start, audio_time = snapshot()
-                        result = await transcriber.decode_pcm(pcm)
-                        confirmed, last_confirmed_end, partial = _merge_confirmed(
-                            result,
-                            buffer_start,
-                            audio_time,
-                            confirmed,
-                            last_confirmed_end,
-                            final=True,
-                        )
-                    final_text = _clean_join([*confirmed, partial])
+                    final_result = await transcriber.decode_pcm(bytes(full_recording), final=True)
+                    final_text = _clean_join([segment.text for segment in final_result.segments])
+                    await websocket.send_json(
+                        {
+                            "type": "transcript",
+                            "confirmed": final_text,
+                            "partial": "",
+                            "language": final_result.language,
+                        }
+                    )
                     try:
                         saved = await asyncio.to_thread(
                             _save_transcript,

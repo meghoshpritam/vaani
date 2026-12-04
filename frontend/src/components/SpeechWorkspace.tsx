@@ -120,7 +120,13 @@ function Icon({
   );
 }
 
-export default function SpeechWorkspace() {
+export default function SpeechWorkspace({
+  userId,
+  onLogout,
+}: {
+  userId: string;
+  onLogout: () => Promise<void>;
+}) {
   const [status, setStatus] = useState<Status>("loading");
   const [transcripts, setTranscripts] = useState<Transcript[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -132,6 +138,7 @@ export default function SpeechWorkspace() {
   const [elapsed, setElapsed] = useState(0);
   const [inputRms, setInputRms] = useState(0);
   const [captureRms, setCaptureRms] = useState(0);
+  const [hasMicSignal, setHasMicSignal] = useState(false);
   const [frequencyBars, setFrequencyBars] = useState<number[]>(
     WAVEFORM_BARS.map(() => 0),
   );
@@ -155,6 +162,7 @@ export default function SpeechWorkspace() {
   const recordingStartedAtRef = useRef<number | null>(null);
   const inputRmsRef = useRef(0);
   const captureRmsRef = useRef(0);
+  const lastInputSignalAtRef = useRef(0);
   const selectedTranscript = useMemo(
     () => transcripts.find((item) => item.id === selectedId) ?? null,
     [selectedId, transcripts],
@@ -185,13 +193,21 @@ export default function SpeechWorkspace() {
   useEffect(() => {
     const refreshAudioInputs = () => {
       void navigator.mediaDevices?.enumerateDevices().then((devices) => {
-        setAudioInputs(devices.filter((device) => device.kind === "audioinput"));
+        setAudioInputs(
+          devices.filter((device) => device.kind === "audioinput"),
+        );
       });
     };
     refreshAudioInputs();
-    navigator.mediaDevices?.addEventListener("devicechange", refreshAudioInputs);
+    navigator.mediaDevices?.addEventListener(
+      "devicechange",
+      refreshAudioInputs,
+    );
     return () =>
-      navigator.mediaDevices?.removeEventListener("devicechange", refreshAudioInputs);
+      navigator.mediaDevices?.removeEventListener(
+        "devicechange",
+        refreshAudioInputs,
+      );
   }, []);
 
   useEffect(() => {
@@ -201,7 +217,10 @@ export default function SpeechWorkspace() {
 
   useEffect(() => {
     if (selectedId && window.matchMedia("(max-width: 840px)").matches) {
-      detailCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      detailCardRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
     }
   }, [selectedId]);
 
@@ -223,7 +242,9 @@ export default function SpeechWorkspace() {
       .catch((cause: unknown) => {
         if (!cancelled)
           setAudioError(
-            cause instanceof Error ? cause.message : "Could not load this recording.",
+            cause instanceof Error
+              ? cause.message
+              : "Could not load this recording.",
           );
       });
 
@@ -253,7 +274,9 @@ export default function SpeechWorkspace() {
       const bars = WAVEFORM_BARS.map((_, index) => {
         const bin = Math.min(
           values.length - 1,
-          Math.floor(((index + 1) / WAVEFORM_BARS.length) * values.length * 0.75),
+          Math.floor(
+            ((index + 1) / WAVEFORM_BARS.length) * values.length * 0.75,
+          ),
         );
         return values[bin] / 255;
       });
@@ -351,9 +374,11 @@ export default function SpeechWorkspace() {
     setElapsed(0);
     setInputRms(0);
     setCaptureRms(0);
+    setHasMicSignal(false);
     setFrequencyBars(WAVEFORM_BARS.map(() => 0));
     inputRmsRef.current = 0;
     captureRmsRef.current = 0;
+    lastInputSignalAtRef.current = 0;
     setStatus("connecting");
     let socket: WebSocket | null = null;
     try {
@@ -367,7 +392,8 @@ export default function SpeechWorkspace() {
           detail?: string;
         };
         throw new Error(
-          readiness.detail ?? "The local transcription service is not ready yet.",
+          readiness.detail ??
+            "The local transcription service is not ready yet.",
         );
       }
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -378,7 +404,9 @@ export default function SpeechWorkspace() {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: { ideal: 1 },
-          ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
+          ...(selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId } }
+            : {}),
           echoCancellation: false,
           noiseSuppression: false,
           autoGainControl: false,
@@ -389,7 +417,9 @@ export default function SpeechWorkspace() {
       const activeDeviceId = activeTrack?.getSettings().deviceId;
       if (activeDeviceId) setSelectedDeviceId(activeDeviceId);
       void navigator.mediaDevices.enumerateDevices().then((devices) => {
-        setAudioInputs(devices.filter((device) => device.kind === "audioinput"));
+        setAudioInputs(
+          devices.filter((device) => device.kind === "audioinput"),
+        );
       });
       const context = new AudioContext({
         sampleRate: 16_000,
@@ -473,6 +503,13 @@ export default function SpeechWorkspace() {
           const newCaptureRms = event.data.outputRms ?? 0;
           inputRmsRef.current = newInputRms;
           captureRmsRef.current = newCaptureRms;
+          const now = performance.now();
+          if (newInputRms > 0.002) {
+            lastInputSignalAtRef.current = now;
+            setHasMicSignal(true);
+          } else if (now - lastInputSignalAtRef.current > 450) {
+            setHasMicSignal(false);
+          }
           setInputRms(newInputRms);
           setCaptureRms(newCaptureRms);
           return;
@@ -633,10 +670,20 @@ export default function SpeechWorkspace() {
           <span
             className="avatar"
             role="img"
-            aria-label="Your private workspace"
+            aria-label={`Signed in as ${userId}`}
+            title={userId}
           >
-            V
+            {userId.slice(0, 1).toUpperCase()}
           </span>
+          <span className="user-id">{userId}</span>
+          <button
+            type="button"
+            className="logout-button"
+            onClick={() => void onLogout()}
+            disabled={recording || busy}
+          >
+            Sign out
+          </button>
         </div>
       </header>
 
@@ -670,20 +717,21 @@ export default function SpeechWorkspace() {
                 <span aria-hidden="true">◈</span> Private session
               </span>
             </div>
-            {recording && inputRms > 0.002 && (
-              <div className="waveform waveform-active" aria-hidden="true">
-                {WAVEFORM_BARS.map((bar, index) => (
-                  <span
-                    key={bar.key}
-                    style={
-                      {
-                        "--bar": `${Math.max(7, Math.round(frequencyBars[index] * 58))}px`,
-                      } as React.CSSProperties
-                    }
-                  />
-                ))}
-              </div>
-            )}
+            <div
+              className={`waveform ${hasMicSignal ? "waveform-active" : "waveform-no-signal"}`}
+              aria-hidden="true"
+            >
+              {WAVEFORM_BARS.map((bar, index) => (
+                <span
+                  key={bar.key}
+                  style={
+                    {
+                      "--bar": `${Math.max(7, Math.round(frequencyBars[index] * 58))}px`,
+                    } as React.CSSProperties
+                  }
+                />
+              ))}
+            </div>
             <div
               className="transcript-area"
               aria-live="polite"
@@ -736,11 +784,11 @@ export default function SpeechWorkspace() {
                 )}
                 {recording && (
                   <span
-                    className={`mic-meter ${inputRms > 0.002 ? "has-signal" : ""}`}
+                    className={`mic-meter ${hasMicSignal ? "has-signal" : ""}`}
                     role="status"
                     aria-label={`Microphone input ${Math.round(inputRms * 100)} percent`}
                     title={
-                      inputRms <= 0.002
+                      !hasMicSignal
                         ? "No microphone signal detected. Check your selected input device."
                         : captureRms <= 0.0005
                           ? "Microphone has sound, but captured audio is silent."
@@ -749,10 +797,14 @@ export default function SpeechWorkspace() {
                   >
                     <span
                       className="mic-meter-fill"
-                      style={{ "--meter-level": `${Math.min(100, inputRms * 2000)}%` } as React.CSSProperties}
+                      style={
+                        {
+                          "--meter-level": `${Math.min(100, inputRms * 2000)}%`,
+                        } as React.CSSProperties
+                      }
                     />
                     <span className="mic-meter-label">
-                      {inputRms <= 0.002
+                      {!hasMicSignal
                         ? "No mic input"
                         : captureRms <= 0.0005
                           ? "Capture silent"
@@ -770,7 +822,9 @@ export default function SpeechWorkspace() {
                     <span>Microphone</span>
                     <select
                       value={selectedDeviceId}
-                      onChange={(event) => setSelectedDeviceId(event.target.value)}
+                      onChange={(event) =>
+                        setSelectedDeviceId(event.target.value)
+                      }
                       disabled={busy}
                     >
                       <option value="">System default</option>
@@ -954,7 +1008,9 @@ export default function SpeechWorkspace() {
                 ) : selectedTranscript.audio_available ? (
                   <p role="status">Loading recording…</p>
                 ) : (
-                  <p role="status">No saved audio is available for this recording.</p>
+                  <p role="status">
+                    No saved audio is available for this recording.
+                  </p>
                 )}
               </div>
               <p className="eyebrow transcript-label">TRANSCRIPT TEXT</p>
