@@ -37,20 +37,20 @@ def login(
     response: Response,
     db: Annotated[Session, Depends(get_db)],
 ) -> AuthStatus:
-    users = get_settings().static_users
-    if not users:
+    settings = get_settings()
+    configured_user_id = settings.static_user_id.strip().casefold()
+    if not configured_user_id or not settings.static_user_password:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="No login users are configured. Add STATIC_USERS_JSON to the environment.",
+            detail="Login is not configured. Set STATIC_USER_ID and STATIC_USER_PASSWORD.",
         )
 
     user_id = payload.user_id.strip().casefold()
-    expected_password = users.get(user_id)
-    if expected_password is None:
-        hmac.compare_digest(payload.password.encode(), get_settings().session_secret.encode())
-        valid = False
-    else:
-        valid = hmac.compare_digest(expected_password.encode(), payload.password.encode())
+    user_id_matches = hmac.compare_digest(user_id.encode(), configured_user_id.encode())
+    password_matches = hmac.compare_digest(
+        settings.static_user_password.encode(), payload.password.encode()
+    )
+    valid = user_id_matches and password_matches
     if not valid:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

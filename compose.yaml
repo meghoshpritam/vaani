@@ -1,26 +1,13 @@
 services:
-  db:
-    image: postgres:17.6-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-speech_to_text}
-      POSTGRES_USER: ${POSTGRES_USER:-speech_to_text}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   backend:
     build:
       context: ./backend
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-speech_to_text}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-speech_to_text}
+      DATABASE_URL: sqlite:////data/vaani.db
       SESSION_SECRET: ${SESSION_SECRET:-replace-with-a-random-secret-at-least-32-characters}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
-      STATIC_USERS_JSON: ${STATIC_USERS_JSON:-}
+      STATIC_USER_ID: ${STATIC_USER_ID:-}
+      STATIC_USER_PASSWORD: ${STATIC_USER_PASSWORD:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
@@ -29,10 +16,8 @@ services:
       WHISPER_FINAL_BEAM_SIZE: ${WHISPER_FINAL_BEAM_SIZE:-5}
       WHISPER_DOWNLOAD_ROOT: ${WHISPER_DOWNLOAD_ROOT:-/models}
     volumes:
+      - ./data:/data
       - whisper_models:/models
-    depends_on:
-      db:
-        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -58,6 +43,5 @@ services:
       - "127.0.0.1:3000:3000"
 
 volumes:
-  postgres_data:
   whisper_models:
   frontend_node_modules:

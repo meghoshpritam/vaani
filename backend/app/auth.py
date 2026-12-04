@@ -56,10 +56,18 @@ def _decode_session(value: str | None) -> SessionIdentity | None:
     return SessionIdentity(session_id=session_id, user_id=user_id)
 
 
+def _is_configured_user(user_id: str) -> bool:
+    settings = get_settings()
+    configured_id = settings.static_user_id.strip().casefold()
+    return bool(
+        configured_id and settings.static_user_password and user_id.casefold() == configured_id
+    )
+
+
 def identity_from_request(request: Request) -> SessionIdentity | None:
     settings = get_settings()
     identity = _decode_session(request.cookies.get(settings.session_cookie_name))
-    if identity and identity.user_id.casefold() not in settings.static_users:
+    if identity and not _is_configured_user(identity.user_id):
         return None
     return identity
 
@@ -118,6 +126,6 @@ def clear_session_cookie(response: Response) -> None:
 def session_from_websocket(websocket: WebSocket) -> UUID | None:
     settings = get_settings()
     identity = _decode_session(websocket.cookies.get(settings.session_cookie_name))
-    if identity and identity.user_id.casefold() in settings.static_users:
+    if identity and _is_configured_user(identity.user_id):
         return identity.owner_id
     return None
