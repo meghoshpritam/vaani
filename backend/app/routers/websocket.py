@@ -74,7 +74,9 @@ def _merge_confirmed(
     return confirmed, latest_end, _clean_join(partial)
 
 
-def _save_transcript(owner_id: UUID, recording_id: UUID, text: str) -> Transcript:
+def _save_transcript(
+    owner_id: UUID, recording_id: UUID, text: str, audio_pcm: bytes
+) -> Transcript:
     with SessionLocal() as db:
         transcript = db.scalar(
             select(Transcript).where(Transcript.recording_session_id == recording_id)
@@ -83,11 +85,13 @@ def _save_transcript(owner_id: UUID, recording_id: UUID, text: str) -> Transcrip
             if transcript.owner_session_id != owner_id:
                 raise ValueError("Recording session belongs to another browser session")
             transcript.text = text
+            transcript.audio_pcm = audio_pcm
         else:
             transcript = Transcript(
                 owner_session_id=owner_id,
                 recording_session_id=recording_id,
                 text=text,
+                audio_pcm=audio_pcm,
             )
             db.add(transcript)
         db.commit()
@@ -129,6 +133,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
 
     await websocket.accept()
     pcm_frames: deque[bytes] = deque()
+    full_recording = bytearray()
     buffered_bytes = 0
     total_samples = 0
     recording_id: UUID | None = None
@@ -255,7 +260,11 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                     final_text = _clean_join([*confirmed, partial])
                     try:
                         saved = await asyncio.to_thread(
-                            _save_transcript, owner_id, recording_id, final_text
+                            _save_transcript,
+                            owner_id,
+                            recording_id,
+                            final_text,
+                            bytes(full_recording),
                         )
                     except Exception:
                         logger.exception("Could not save transcript")
@@ -300,6 +309,7 @@ async def transcribe_socket(websocket: WebSocket) -> None:
                 )
                 continue
             pcm_frames.append(binary_data)
+            full_recording.extend(binary_data)
             buffered_bytes += len(binary_data)
             total_samples += len(binary_data) // 2
             window_bytes = settings.audio_window_seconds * settings.audio_sample_rate * 2

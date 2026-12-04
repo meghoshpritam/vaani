@@ -25,8 +25,6 @@ type ServerMessage = {
 const MAX_BUFFERED_BYTES = 512_000;
 const WAVEFORM_BARS = Array.from({ length: 47 }, (_, index) => ({
   key: `wave-bar-${index}`,
-  height: `${14 + ((index * 19 + 7) % 35)}%`,
-  delay: `${(index % 11) * -0.09}s`,
 }));
 
 function formatDuration(seconds: number): string {
@@ -132,18 +130,31 @@ export default function SpeechWorkspace() {
   const [partial, setPartial] = useState("");
   const [language, setLanguage] = useState<string | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const [inputRms, setInputRms] = useState(0);
+  const [captureRms, setCaptureRms] = useState(0);
+  const [frequencyBars, setFrequencyBars] = useState<number[]>(
+    WAVEFORM_BARS.map(() => 0),
+  );
+  const [audioInputs, setAudioInputs] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const contextRef = useRef<AudioContext | null>(null);
   const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
   const workletRef = useRef<AudioWorkletNode | null>(null);
+  const detailCardRef = useRef<HTMLElement | null>(null);
   const flushResolverRef = useRef<(() => void) | null>(null);
   const recordingStartedAtRef = useRef<number | null>(null);
+  const inputRmsRef = useRef(0);
+  const captureRmsRef = useRef(0);
   const selectedTranscript = useMemo(
     () => transcripts.find((item) => item.id === selectedId) ?? null,
     [selectedId, transcripts],
@@ -172,9 +183,55 @@ export default function SpeechWorkspace() {
   }, [loadTranscripts]);
 
   useEffect(() => {
+    const refreshAudioInputs = () => {
+      void navigator.mediaDevices?.enumerateDevices().then((devices) => {
+        setAudioInputs(devices.filter((device) => device.kind === "audioinput"));
+      });
+    };
+    refreshAudioInputs();
+    navigator.mediaDevices?.addEventListener("devicechange", refreshAudioInputs);
+    return () =>
+      navigator.mediaDevices?.removeEventListener("devicechange", refreshAudioInputs);
+  }, []);
+
+  useEffect(() => {
     if (!selectedTranscript || isDirty) return;
     setDraft(selectedTranscript.text);
   }, [isDirty, selectedTranscript]);
+
+  useEffect(() => {
+    if (selectedId && window.matchMedia("(max-width: 840px)").matches) {
+      detailCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    let objectUrl: string | null = null;
+    let cancelled = false;
+    setAudioUrl(null);
+    setAudioError(null);
+    if (!selectedTranscript?.audio_available) return;
+
+    void apiFetch(`/api/transcripts/${selectedTranscript.id}/audio`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load this recording.");
+        const audio = await response.blob();
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(audio);
+        setAudioUrl(objectUrl);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled)
+          setAudioError(
+            cause instanceof Error ? cause.message : "Could not load this recording.",
+          );
+      });
+
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedTranscript?.audio_available, selectedTranscript?.id]);
 
   useEffect(() => {
     if (status !== "recording") return;
@@ -183,6 +240,25 @@ export default function SpeechWorkspace() {
       if (startedAt !== null)
         setElapsed(Math.floor((Date.now() - startedAt) / 1000));
     }, 250);
+    return () => window.clearInterval(timer);
+  }, [status]);
+
+  useEffect(() => {
+    if (status !== "recording") return;
+    const analyser = analyserRef.current;
+    if (!analyser) return;
+    const values = new Uint8Array(analyser.frequencyBinCount);
+    const timer = window.setInterval(() => {
+      analyser.getByteFrequencyData(values);
+      const bars = WAVEFORM_BARS.map((_, index) => {
+        const bin = Math.min(
+          values.length - 1,
+          Math.floor(((index + 1) / WAVEFORM_BARS.length) * values.length * 0.75),
+        );
+        return values[bin] / 255;
+      });
+      setFrequencyBars(bars);
+    }, 50);
     return () => window.clearInterval(timer);
   }, [status]);
 
@@ -195,6 +271,8 @@ export default function SpeechWorkspace() {
     }
     sourceRef.current?.disconnect();
     sourceRef.current = null;
+    analyserRef.current?.disconnect();
+    analyserRef.current = null;
     for (const track of streamRef.current?.getTracks() ?? []) track.stop();
     streamRef.current = null;
     const context = contextRef.current;
@@ -232,7 +310,15 @@ export default function SpeechWorkspace() {
       } else if (message.type === "saved") {
         setConfirmed(message.text ?? confirmed);
         setPartial("");
-        setSavedNotice("Transcript saved to your history.");
+        setSavedNotice(
+          message.text?.trim()
+            ? "Transcript and recording saved to your history."
+            : inputRmsRef.current <= 0.002 && captureRmsRef.current <= 0.0005
+              ? "Recording saved, but no microphone signal was captured. Check your input device and try again."
+              : captureRmsRef.current <= 0.0005
+                ? "Recording saved, but the audio capture was silent. Check your microphone and try again."
+                : "Recording saved, but speech recognition did not detect words.",
+        );
         setError(null);
         setStatus("idle");
         void releaseAudio();
@@ -263,6 +349,11 @@ export default function SpeechWorkspace() {
     setPartial("");
     setLanguage(null);
     setElapsed(0);
+    setInputRms(0);
+    setCaptureRms(0);
+    setFrequencyBars(WAVEFORM_BARS.map(() => 0));
+    inputRmsRef.current = 0;
+    captureRmsRef.current = 0;
     setStatus("connecting");
     let socket: WebSocket | null = null;
     try {
@@ -286,13 +377,20 @@ export default function SpeechWorkspace() {
       }
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
+          channelCount: { ideal: 1 },
+          ...(selectedDeviceId ? { deviceId: { exact: selectedDeviceId } } : {}),
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
         },
       });
       streamRef.current = stream;
+      const activeTrack = stream.getAudioTracks()[0];
+      const activeDeviceId = activeTrack?.getSettings().deviceId;
+      if (activeDeviceId) setSelectedDeviceId(activeDeviceId);
+      void navigator.mediaDevices.enumerateDevices().then((devices) => {
+        setAudioInputs(devices.filter((device) => device.kind === "audioinput"));
+      });
       const context = new AudioContext({
         sampleRate: 16_000,
         latencyHint: "interactive",
@@ -301,6 +399,10 @@ export default function SpeechWorkspace() {
       await context.audioWorklet.addModule("/pcm-worklet.js");
       const source = context.createMediaStreamSource(stream);
       sourceRef.current = source;
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      analyserRef.current = analyser;
       const worklet = new AudioWorkletNode(context, "pcm-capture", {
         numberOfInputs: 1,
         numberOfOutputs: 1,
@@ -354,11 +456,25 @@ export default function SpeechWorkspace() {
       );
 
       worklet.port.onmessage = (
-        event: MessageEvent<{ type?: string; pcm?: ArrayBuffer }>,
+        event: MessageEvent<{
+          type?: string;
+          pcm?: ArrayBuffer;
+          inputRms?: number;
+          outputRms?: number;
+        }>,
       ) => {
         if (event.data.type === "flushed") {
           flushResolverRef.current?.();
           flushResolverRef.current = null;
+          return;
+        }
+        if (event.data.type === "level") {
+          const newInputRms = event.data.inputRms ?? 0;
+          const newCaptureRms = event.data.outputRms ?? 0;
+          inputRmsRef.current = newInputRms;
+          captureRmsRef.current = newCaptureRms;
+          setInputRms(newInputRms);
+          setCaptureRms(newCaptureRms);
           return;
         }
         if (event.data.pcm && socket?.readyState === WebSocket.OPEN) {
@@ -371,7 +487,8 @@ export default function SpeechWorkspace() {
           socket.send(event.data.pcm);
         }
       };
-      source.connect(worklet);
+      source.connect(analyser);
+      analyser.connect(worklet);
       worklet.connect(context.destination);
       await context.resume();
       recordingStartedAtRef.current = Date.now();
@@ -387,7 +504,7 @@ export default function SpeechWorkspace() {
           : "Could not start microphone recording.",
       );
     }
-  }, [handleSocketMessage, releaseAudio]);
+  }, [handleSocketMessage, releaseAudio, selectedDeviceId]);
 
   const flushAndStop = useCallback(async () => {
     setStatus("saving");
@@ -511,7 +628,7 @@ export default function SpeechWorkspace() {
         </a>
         <div className="topbar-right">
           <span className="privacy-note">
-            <span className="privacy-dot" /> Audio is processed live
+            <span className="privacy-dot" /> Audio saved with your transcript
           </span>
           <span
             className="avatar"
@@ -553,22 +670,20 @@ export default function SpeechWorkspace() {
                 <span aria-hidden="true">◈</span> Private session
               </span>
             </div>
-            <div
-              className={`waveform ${recording ? "waveform-active" : ""}`}
-              aria-hidden="true"
-            >
-              {WAVEFORM_BARS.map((bar) => (
-                <span
-                  key={bar.key}
-                  style={
-                    {
-                      "--bar": bar.height,
-                      "--delay": bar.delay,
-                    } as React.CSSProperties
-                  }
-                />
-              ))}
-            </div>
+            {recording && inputRms > 0.002 && (
+              <div className="waveform waveform-active" aria-hidden="true">
+                {WAVEFORM_BARS.map((bar, index) => (
+                  <span
+                    key={bar.key}
+                    style={
+                      {
+                        "--bar": `${Math.max(7, Math.round(frequencyBars[index] * 58))}px`,
+                      } as React.CSSProperties
+                    }
+                  />
+                ))}
+              </div>
+            )}
             <div
               className="transcript-area"
               aria-live="polite"
@@ -619,10 +734,53 @@ export default function SpeechWorkspace() {
                 {recording && (
                   <span className="timer">{formatDuration(elapsed)}</span>
                 )}
+                {recording && (
+                  <span
+                    className={`mic-meter ${inputRms > 0.002 ? "has-signal" : ""}`}
+                    role="status"
+                    aria-label={`Microphone input ${Math.round(inputRms * 100)} percent`}
+                    title={
+                      inputRms <= 0.002
+                        ? "No microphone signal detected. Check your selected input device."
+                        : captureRms <= 0.0005
+                          ? "Microphone has sound, but captured audio is silent."
+                          : "Microphone input detected"
+                    }
+                  >
+                    <span
+                      className="mic-meter-fill"
+                      style={{ "--meter-level": `${Math.min(100, inputRms * 2000)}%` } as React.CSSProperties}
+                    />
+                    <span className="mic-meter-label">
+                      {inputRms <= 0.002
+                        ? "No mic input"
+                        : captureRms <= 0.0005
+                          ? "Capture silent"
+                          : "Mic active"}
+                    </span>
+                  </span>
+                )}
                 {language && (
                   <span className="detected-language">
                     {language.toUpperCase()}
                   </span>
+                )}
+                {!recording && audioInputs.length > 0 && (
+                  <label className="mic-select">
+                    <span>Microphone</span>
+                    <select
+                      value={selectedDeviceId}
+                      onChange={(event) => setSelectedDeviceId(event.target.value)}
+                      disabled={busy}
+                    >
+                      <option value="">System default</option>
+                      {audioInputs.map((device, index) => (
+                        <option key={device.deviceId} value={device.deviceId}>
+                          {device.label || `Microphone ${index + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 )}
               </div>
               {recording ? (
@@ -759,11 +917,11 @@ export default function SpeechWorkspace() {
 
         <aside className="side-column">
           {selectedTranscript ? (
-            <section className="detail-card">
+            <section className="detail-card" ref={detailCardRef}>
               <div className="detail-heading">
                 <div>
                   <p className="eyebrow">TRANSCRIPT DETAILS</p>
-                  <h2>Edit transcript</h2>
+                  <h2>Transcript and audio</h2>
                 </div>
                 <button
                   type="button"
@@ -785,6 +943,21 @@ export default function SpeechWorkspace() {
                   timeStyle: "short",
                 })}
               </p>
+              <div className="recording-playback">
+                {audioUrl ? (
+                  // biome-ignore lint/a11y/useMediaCaption: The saved transcript is displayed immediately below the player.
+                  <audio controls preload="metadata" src={audioUrl}>
+                    Your browser does not support audio playback.
+                  </audio>
+                ) : audioError ? (
+                  <p role="status">{audioError}</p>
+                ) : selectedTranscript.audio_available ? (
+                  <p role="status">Loading recording…</p>
+                ) : (
+                  <p role="status">No saved audio is available for this recording.</p>
+                )}
+              </div>
+              <p className="eyebrow transcript-label">TRANSCRIPT TEXT</p>
               <label className="visually-hidden" htmlFor="transcript-edit">
                 Transcript text
               </label>
@@ -827,7 +1000,7 @@ export default function SpeechWorkspace() {
                 <h2>Speak your way</h2>
                 <p>
                   Use Hindi, English, or switch between them. Vaani follows
-                  along and keeps your audio transient.
+                  along and saves the recording with its transcript.
                 </p>
                 <div className="guide-divider" />
                 <div className="guide-step">
@@ -850,8 +1023,7 @@ export default function SpeechWorkspace() {
                 <div>
                   <h3>Your words stay yours</h3>
                   <p>
-                    History is private to this browser session. Audio is not
-                    stored.
+                    History and recordings are private to this browser session.
                   </p>
                 </div>
               </section>
@@ -864,7 +1036,7 @@ export default function SpeechWorkspace() {
         </aside>
       </div>
       <footer className="mobile-footer">
-        Your words stay yours · Audio is processed live
+        Your words stay yours · Audio is saved with your transcript
       </footer>
     </main>
   );

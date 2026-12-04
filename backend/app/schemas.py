@@ -13,5 +13,6 @@ class TranscriptRead(BaseModel):
 
     id: UUID
     text: str
+    audio_available: bool
     created_at: datetime
     updated_at: datetime

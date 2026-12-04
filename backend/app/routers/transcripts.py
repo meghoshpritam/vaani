@@ -1,3 +1,5 @@
+import io
+import wave
 from typing import Annotated
 from uuid import UUID
 
@@ -6,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth import session_from_request
+from app.config import get_settings
 from app.database import get_db
 from app.models import Transcript
 from app.schemas import TranscriptRead, TranscriptUpdate
@@ -45,6 +48,31 @@ def get_transcript(
 ) -> Transcript:
     owner_id = session_from_request(request)
     return _owned_transcript(db, transcript_id, owner_id)
+
+
+@router.get("/{transcript_id}/audio")
+def get_transcript_audio(
+    transcript_id: UUID,
+    request: Request,
+    db: Annotated[Session, Depends(get_db)],
+) -> Response:
+    transcript = _owned_transcript(db, transcript_id, session_from_request(request))
+    if transcript.audio_pcm is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audio not available")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(get_settings().audio_sample_rate)
+        wav_file.writeframes(transcript.audio_pcm)
+    return Response(
+        content=output.getvalue(),
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": 'inline; filename="recording.wav"',
+        },
+    )
 
 
 @router.patch("/{transcript_id}", response_model=TranscriptRead)
