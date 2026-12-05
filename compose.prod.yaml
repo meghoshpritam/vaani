@@ -1,0 +1,79 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      DATABASE_URL: sqlite:////data/vaani.db
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET in .env}
+      SESSION_COOKIE_SECURE: "true"
+      STATIC_USER_ID: ${STATIC_USER_ID:?Set STATIC_USER_ID in .env}
+      STATIC_USER_PASSWORD: ${STATIC_USER_PASSWORD:?Set STATIC_USER_PASSWORD in .env}
+      ALLOWED_ORIGINS: '["https://${APP_DOMAIN:-vani.mepritam.dev}"]'
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      WHISPER_LIVE_BEAM_SIZE: ${WHISPER_LIVE_BEAM_SIZE:-3}
+      WHISPER_FINAL_BEAM_SIZE: ${WHISPER_FINAL_BEAM_SIZE:-5}
+      WHISPER_DOWNLOAD_ROOT: /models
+    volumes:
+      - app_data:/data
+      - whisper_models:/models
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/live', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${SMS_STACK_NETWORK_BASENAME:-inf-prod}_internal-net"
+      - "traefik.http.routers.vaani-api.rule=Host(`${APP_DOMAIN:-vani.mepritam.dev}`) && (PathPrefix(`/api`) || PathPrefix(`/ws`) || PathPrefix(`/health`))"
+      - "traefik.http.routers.vaani-api.entrypoints=websecure"
+      - "traefik.http.routers.vaani-api.tls=true"
+      - "traefik.http.routers.vaani-api.tls.certresolver=le"
+      - "traefik.http.routers.vaani-api.priority=100"
+      - "traefik.http.routers.vaani-api.service=vaani-api"
+      - "traefik.http.services.vaani-api.loadbalancer.server.port=8000"
+    networks:
+      - edge
+
+  frontend:
+    build:
+      context: ./frontend
+      target: production
+    restart: unless-stopped
+    expose:
+      - "3000"
+    depends_on:
+      backend:
+        condition: service_started
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=${SMS_STACK_NETWORK_BASENAME:-inf-prod}_internal-net"
+      - "traefik.http.routers.vaani-web.rule=Host(`${APP_DOMAIN:-vani.mepritam.dev}`)"
+      - "traefik.http.routers.vaani-web.entrypoints=websecure"
+      - "traefik.http.routers.vaani-web.tls=true"
+      - "traefik.http.routers.vaani-web.tls.certresolver=le"
+      - "traefik.http.routers.vaani-web.priority=1"
+      - "traefik.http.routers.vaani-web.service=vaani-web"
+      - "traefik.http.services.vaani-web.loadbalancer.server.port=3000"
+    networks:
+      - edge
+
+volumes:
+  app_data:
+  whisper_models:
+
+networks:
+  edge:
+    external: true
+    name: ${SMS_STACK_NETWORK_BASENAME:-inf-prod}_internal-net

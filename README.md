@@ -50,12 +50,18 @@ For running the API directly on the host, `cd backend && uv run --locked uvicorn
 - SQLite — transcript text, metadata, and captured 16 kHz mono PCM audio in `data/vaani.db`
 - `backend/alembic/` — database migrations
 - `compose.yaml` — frontend and API with a persistent SQLite data file
-- `Caddyfile` — same-origin HTTPS and WebSocket reverse proxy foundation
+- `compose.prod.yaml` — production Docker services attached to the shared Traefik edge
 
 The frontend signs in through `POST /api/auth/login`; `GET /api/auth/me` checks the current session and `POST /api/auth/logout` clears it. Transcript CRUD and `/ws/transcribe` require the signed-in session. The WebSocket accepts a `start` command with a recording UUID, binary signed 16-bit PCM frames, then a `stop` command. Live updates carry confirmed and replaceable partial text.
 
 Configure `WHISPER_MODEL`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`, `WHISPER_LIVE_BEAM_SIZE`, and `WHISPER_FINAL_BEAM_SIZE` in `.env`. The default multilingual `small` model is chosen to keep CPU inference usable for live transcription. Larger models may improve recognition but require more memory and can increase latency. Automatic multilingual recognition can still make mistakes with code-switching, names, and noisy speech; review the transcript before relying on it.
 
-## Deployment
+## Production deployment with Traefik
 
-For a cloud VM, persist and back up the `data/` directory. Configure `APP_DOMAIN`, `ACME_EMAIL`, `SESSION_COOKIE_SECURE=true`, a strong `SESSION_SECRET`, and production credentials in `.env`; expose Caddy's HTTPS ports and keep the API private. Microphone access requires HTTPS outside localhost. Verify login, live transcription, audio playback, and transcript ownership from the deployed domain.
+The production stack joins the existing Traefik network; it does not start a second proxy or publish host ports. Before the first deploy:
+
+1. Point the `APP_DOMAIN` DNS record (default `vani.mepritam.dev`) to the server.
+2. Set `APP_DOMAIN`, `SMS_STACK_NETWORK_BASENAME` (default `inf-prod`), `SESSION_SECRET` (at least 32 random characters), `STATIC_USER_ID`, and `STATIC_USER_PASSWORD` in the server's uncommitted `.env` file. The Traefik network must already exist.
+3. From the deployment checkout, run `make deploy`.
+
+`make deploy` fast-forward pulls the checked-out branch, builds both images, and starts the production Compose stack. Traefik routes the site and same-origin API/WebSocket traffic over HTTPS and obtains certificates through its configured `le` resolver. SQLite and downloaded Whisper models persist in Docker volumes. Back up the `app_data` volume regularly. Microphone access requires HTTPS outside localhost.

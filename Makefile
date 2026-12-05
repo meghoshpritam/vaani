@@ -1,4 +1,4 @@
-.PHONY: setup dev down lint format format-check typecheck check build
+.PHONY: setup dev down deploy lint format format-check typecheck check build
 
 setup:
 	@test -f .env || cp .env.example .env
@@ -11,6 +11,11 @@ dev:
 
 down:
 	docker compose down
+
+# Run from the deployment checkout, with its production .env and Traefik network configured.
+deploy:
+	git pull --ff-only
+	docker compose -f compose.prod.yaml up -d --build --remove-orphans
 
 lint:
 	cd frontend && npm run lint
