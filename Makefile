@@ -1,4 +1,4 @@
-.PHONY: setup dev down deploy lint format format-check typecheck check build
+.PHONY: setup dev down deploy precheck test shell-check docker-check security-check lint format format-check typecheck check build
 
 setup:
 	@test -f .env || cp .env.example .env
@@ -15,7 +15,39 @@ down:
 # Run from the deployment checkout, with its production .env and Traefik network configured.
 deploy:
 	git pull --ff-only
+	$(MAKE) precheck
 	docker compose -f compose.prod.yaml up -d --build --remove-orphans
+
+# Run these checks after pulling, so they cover the exact revision being deployed.
+precheck: check test shell-check security-check docker-check
+
+test:
+	@frontend_tests=$$(node -e 'process.stdout.write(require("./frontend/package.json").scripts?.test ? "yes" : "")'); \
+	if [ -n "$$frontend_tests" ]; then cd frontend && npm test; \
+	else echo "No frontend test script configured; skipping frontend tests"; fi
+	@if find backend -type f -not -path '*/.venv/*' \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit | grep -q .; then \
+		cd backend && uv run --locked --with 'pytest>=8,<9' pytest; \
+	else echo "No backend test files found; skipping backend tests"; fi
+
+shell-check:
+	@scripts="$$(find . -type f -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.next/*')"; \
+	if [ -z "$$scripts" ]; then echo "No shell scripts found; skipping shell checks"; \
+	else command -v shellcheck >/dev/null && command -v shfmt >/dev/null || \
+		{ echo "Install shellcheck and shfmt to check shell scripts" >&2; exit 1; }; \
+		printf '%s\n' "$$scripts" | xargs shellcheck && \
+		printf '%s\n' "$$scripts" | xargs shfmt -d; fi
+
+docker-check:
+	command -v hadolint >/dev/null || { echo "Install hadolint to lint Dockerfiles" >&2; exit 1; }
+	hadolint backend/Dockerfile frontend/Dockerfile
+	docker compose -f compose.yaml config --quiet
+	docker compose -f compose.prod.yaml config --quiet
+	docker compose -f compose.prod.yaml build
+
+security-check:
+	cd frontend && npm audit --audit-level=high
+	cd backend && uv run --locked ruff check --select S .
+	cd backend && uv export --locked --no-dev --format requirements-txt | uvx --from pip-audit pip-audit --requirement /dev/stdin --disable-pip
 
 lint:
 	cd frontend && npm run lint

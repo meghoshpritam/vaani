@@ -62,6 +62,6 @@ The production stack joins the existing Traefik network; it does not start a sec
 
 1. Point the `APP_DOMAIN` DNS record (default `vani.mepritam.dev`) to the server.
 2. Set `APP_DOMAIN`, `SMS_STACK_NETWORK_BASENAME` (default `inf-prod`), `SESSION_SECRET` (at least 32 random characters), `STATIC_USER_ID`, and `STATIC_USER_PASSWORD` in the server's uncommitted `.env` file. The Traefik network must already exist.
-3. From the deployment checkout, run `make deploy`.
+3. Install `hadolint` on the deployment host, then run `make deploy` from the deployment checkout. If the repo later gains shell scripts, `shellcheck` and `shfmt` are required for that check too.
 
-`make deploy` fast-forward pulls the checked-out branch, builds both images, and starts the production Compose stack. Traefik routes the site and same-origin API/WebSocket traffic over HTTPS and obtains certificates through its configured `le` resolver. SQLite and downloaded Whisper models persist in Docker volumes. Back up the `app_data` volume regularly. Microphone access requires HTTPS outside localhost.
+`make deploy` fast-forward pulls the checked-out branch, runs `make precheck`, then starts the production Compose stack. The precheck covers formatting, frontend/backend lint, type checks, configured tests, shell checks when scripts exist, Dockerfile lint, Compose validation, production image builds, dependency audits, and Python security rules. There are no automated test suites configured yet. Traefik routes the site and same-origin API/WebSocket traffic over HTTPS and obtains certificates through its configured `le` resolver. SQLite and downloaded Whisper models persist in Docker volumes. Back up the `app_data` volume regularly. Microphone access requires HTTPS outside localhost.
