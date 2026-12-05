@@ -2,7 +2,8 @@
 
 # Run frontend tooling in the Compose development image so deployment hosts do
 # not need Node.js or npm installed locally.
-FRONTEND_RUN = docker compose run --rm --no-deps frontend
+FRONTEND_RUN = docker compose run --rm --no-deps --build frontend
+BACKEND_RUN = docker compose run --rm --no-deps --build backend-tools
 
 setup:
 	@test -f .env || cp .env.example .env
@@ -30,51 +31,50 @@ test:
 	if [ -n "$$frontend_tests" ]; then $(FRONTEND_RUN) npm test; \
 	else echo "No frontend test script configured; skipping frontend tests"; fi
 	@if find backend -type f -not -path '*/.venv/*' \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit | grep -q .; then \
-		cd backend && uv run --locked --with 'pytest>=8,<9' pytest; \
+		$(BACKEND_RUN) uv run --locked --with 'pytest>=8,<9' pytest; \
 	else echo "No backend test files found; skipping backend tests"; fi
 
 shell-check:
 	@scripts="$$(find . -type f -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -not -path '*/.venv/*' -not -path '*/.next/*')"; \
 	if [ -z "$$scripts" ]; then echo "No shell scripts found; skipping shell checks"; \
-	else command -v shellcheck >/dev/null && command -v shfmt >/dev/null || \
-		{ echo "Install shellcheck and shfmt to check shell scripts" >&2; exit 1; }; \
-		printf '%s\n' "$$scripts" | xargs shellcheck && \
-		printf '%s\n' "$$scripts" | xargs shfmt -d; fi
+	else \
+		docker run --rm -v "$$PWD:/work" -w /work koalaman/shellcheck:stable $$scripts && \
+		docker run --rm -v "$$PWD:/work" -w /work mvdan/sh:latest shfmt -d $$scripts; fi
 
 docker-check:
-	command -v hadolint >/dev/null || { echo "Install hadolint to lint Dockerfiles" >&2; exit 1; }
-	hadolint backend/Dockerfile frontend/Dockerfile
+	docker run --rm -i hadolint/hadolint:latest hadolint - < backend/Dockerfile
+	docker run --rm -i hadolint/hadolint:latest hadolint - < frontend/Dockerfile
 	docker compose -f compose.yaml config --quiet
 	docker compose -f compose.prod.yaml config --quiet
 	docker compose -f compose.prod.yaml build
 
 security-check:
 	$(FRONTEND_RUN) npm audit --audit-level=high
-	cd backend && uv run --locked ruff check --select S .
-	cd backend && uv export --locked --no-dev --format requirements-txt | uvx --from pip-audit pip-audit --requirement /dev/stdin --disable-pip
+	$(BACKEND_RUN) uv run --locked ruff check --select S .
+	$(BACKEND_RUN) sh -lc 'uv export --locked --no-dev --format requirements-txt | uvx --from pip-audit pip-audit --requirement /dev/stdin --disable-pip'
 
 lint:
 	$(FRONTEND_RUN) npm run lint
-	cd backend && uv run --locked ruff check .
+	$(BACKEND_RUN) uv run --locked ruff check .
 
 format:
 	$(FRONTEND_RUN) npm run format
-	cd backend && uv run --locked ruff format .
+	$(BACKEND_RUN) uv run --locked ruff format .
 
 format-check:
 	$(FRONTEND_RUN) npm run format:check
-	cd backend && uv run --locked ruff format --check .
+	$(BACKEND_RUN) uv run --locked ruff format --check .
 
 typecheck:
 	$(FRONTEND_RUN) npm run typecheck
-	cd backend && uv run --locked pyright
+	$(BACKEND_RUN) uv run --locked pyright
 
 check:
 	$(FRONTEND_RUN) npm run check
 	$(FRONTEND_RUN) npm run typecheck
-	cd backend && uv run --locked ruff check .
-	cd backend && uv run --locked ruff format --check .
-	cd backend && uv run --locked pyright
+	$(BACKEND_RUN) uv run --locked ruff check .
+	$(BACKEND_RUN) uv run --locked ruff format --check .
+	$(BACKEND_RUN) uv run --locked pyright
 
 build:
 	$(FRONTEND_RUN) npm run build

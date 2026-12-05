@@ -42,6 +42,17 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
 
+  # One-off backend checks run in the pinned Python/uv environment. This is
+  # intentionally excluded from compose.prod.yaml and is never started by dev.
+  backend-tools:
+    profiles: ["tools"]
+    build:
+      context: ./backend
+      target: tooling
+    volumes:
+      - ./backend:/app
+    command: ["uv", "--version"]
+
 volumes:
   whisper_models:
   frontend_node_modules:
