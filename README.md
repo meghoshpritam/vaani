@@ -60,7 +60,7 @@ Configure `WHISPER_MODEL`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`, `WHISPER_LI
 
 The production stack joins the existing Traefik network; it does not start a second proxy or publish host ports. Before the first deploy:
 
-1. Point the `APP_DOMAIN` DNS record (default `vani.mepritam.dev`) to the server.
+1. Point the `APP_DOMAIN` DNS record (default `vaani.mepritam.dev`) to the server.
 2. Set `APP_DOMAIN`, `SMS_STACK_NETWORK_BASENAME` (default `inf-prod`), `SESSION_SECRET` (at least 32 random characters), `STATIC_USER_ID`, and `STATIC_USER_PASSWORD` in the server's uncommitted `.env` file. The Traefik network must already exist.
 3. Run `make deploy` from the deployment checkout. Docker Compose builds and runs the frontend and backend tooling images, and Docker runs the shell/Dockerfile linters. The deployment host needs Docker Compose, GNU Make, and Git; it does not need Node.js, Python, `uv`, `hadolint`, `shellcheck`, or `shfmt` installed.
 

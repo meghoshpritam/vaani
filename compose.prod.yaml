@@ -11,7 +11,7 @@ services:
       SESSION_COOKIE_SECURE: "true"
       STATIC_USER_ID: ${STATIC_USER_ID:?Set STATIC_USER_ID in .env}
       STATIC_USER_PASSWORD: ${STATIC_USER_PASSWORD:?Set STATIC_USER_PASSWORD in .env}
-      ALLOWED_ORIGINS: '["https://${APP_DOMAIN:-vani.mepritam.dev}"]'
+      ALLOWED_ORIGINS: '["https://${APP_DOMAIN:-vaani.mepritam.dev}"]'
       WHISPER_MODEL: ${WHISPER_MODEL:-small}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
       WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
@@ -36,7 +36,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=${SMS_STACK_NETWORK_BASENAME:-inf-prod}_internal-net"
-      - "traefik.http.routers.vaani-api.rule=Host(`${APP_DOMAIN:-vani.mepritam.dev}`) && (PathPrefix(`/api`) || PathPrefix(`/ws`) || PathPrefix(`/health`))"
+      - "traefik.http.routers.vaani-api.rule=Host(`${APP_DOMAIN:-vaani.mepritam.dev}`) && (PathPrefix(`/api`) || PathPrefix(`/ws`) || PathPrefix(`/health`))"
       - "traefik.http.routers.vaani-api.entrypoints=websecure"
       - "traefik.http.routers.vaani-api.tls=true"
       - "traefik.http.routers.vaani-api.tls.certresolver=le"
@@ -59,7 +59,7 @@ services:
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=${SMS_STACK_NETWORK_BASENAME:-inf-prod}_internal-net"
-      - "traefik.http.routers.vaani-web.rule=Host(`${APP_DOMAIN:-vani.mepritam.dev}`)"
+      - "traefik.http.routers.vaani-web.rule=Host(`${APP_DOMAIN:-vaani.mepritam.dev}`)"
       - "traefik.http.routers.vaani-web.entrypoints=websecure"
       - "traefik.http.routers.vaani-web.tls=true"
       - "traefik.http.routers.vaani-web.tls.certresolver=le"
