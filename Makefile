@@ -1,5 +1,9 @@
 .PHONY: setup dev down deploy precheck test shell-check docker-check security-check lint format format-check typecheck check build
 
+# Run frontend tooling in the Compose development image so deployment hosts do
+# not need Node.js or npm installed locally.
+FRONTEND_RUN = docker compose run --rm --no-deps frontend
+
 setup:
 	@test -f .env || cp .env.example .env
 	cd frontend && npm ci
@@ -22,8 +26,8 @@ deploy:
 precheck: check test shell-check security-check docker-check
 
 test:
-	@frontend_tests=$$(node -e 'process.stdout.write(require("./frontend/package.json").scripts?.test ? "yes" : "")'); \
-	if [ -n "$$frontend_tests" ]; then cd frontend && npm test; \
+	@frontend_tests=$$($(FRONTEND_RUN) node -e 'process.stdout.write(require("./package.json").scripts?.test ? "yes" : "")'); \
+	if [ -n "$$frontend_tests" ]; then $(FRONTEND_RUN) npm test; \
 	else echo "No frontend test script configured; skipping frontend tests"; fi
 	@if find backend -type f -not -path '*/.venv/*' \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit | grep -q .; then \
 		cd backend && uv run --locked --with 'pytest>=8,<9' pytest; \
@@ -45,34 +49,34 @@ docker-check:
 	docker compose -f compose.prod.yaml build
 
 security-check:
-	cd frontend && npm audit --audit-level=high
+	$(FRONTEND_RUN) npm audit --audit-level=high
 	cd backend && uv run --locked ruff check --select S .
 	cd backend && uv export --locked --no-dev --format requirements-txt | uvx --from pip-audit pip-audit --requirement /dev/stdin --disable-pip
 
 lint:
-	cd frontend && npm run lint
+	$(FRONTEND_RUN) npm run lint
 	cd backend && uv run --locked ruff check .
 
 format:
-	cd frontend && npm run format
+	$(FRONTEND_RUN) npm run format
 	cd backend && uv run --locked ruff format .
 
 format-check:
-	cd frontend && npm run format:check
+	$(FRONTEND_RUN) npm run format:check
 	cd backend && uv run --locked ruff format --check .
 
 typecheck:
-	cd frontend && npm run typecheck
+	$(FRONTEND_RUN) npm run typecheck
 	cd backend && uv run --locked pyright
 
 check:
-	cd frontend && npm run check
-	cd frontend && npm run typecheck
+	$(FRONTEND_RUN) npm run check
+	$(FRONTEND_RUN) npm run typecheck
 	cd backend && uv run --locked ruff check .
 	cd backend && uv run --locked ruff format --check .
 	cd backend && uv run --locked pyright
 
 build:
-	cd frontend && npm run build
+	$(FRONTEND_RUN) npm run build
 	docker compose build backend
 	docker compose build frontend
