@@ -27,9 +27,7 @@ deploy:
 precheck: check test shell-check security-check docker-check
 
 test:
-	@frontend_tests=$$($(FRONTEND_RUN) node -e 'process.stdout.write(require("./package.json").scripts?.test ? "yes" : "")'); \
-	if [ -n "$$frontend_tests" ]; then $(FRONTEND_RUN) npm test; \
-	else echo "No frontend test script configured; skipping frontend tests"; fi
+	$(FRONTEND_RUN) node -e 'const { scripts = {} } = require("./package.json"); if (!scripts.test) { console.log("No frontend test script configured; skipping frontend tests"); process.exit(0); } const { spawnSync } = require("node:child_process"); const result = spawnSync("npm", ["test"], { stdio: "inherit" }); process.exit(result.status ?? 1);'
 	@if find backend -type f -not -path '*/.venv/*' \( -name 'test_*.py' -o -name '*_test.py' \) -print -quit | grep -q .; then \
 		$(BACKEND_RUN) uv run --locked --with 'pytest>=8,<9' pytest; \
 	else echo "No backend test files found; skipping backend tests"; fi
